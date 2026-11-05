@@ -1,0 +1,19 @@
+{
+    "name": "ab.fwp.localizator.samples",
+    "rootNamespace": "",
+    "references": [
+        "GUID:6055be8ebefd69e48b49212b09b47b2f",
+        "GUID:46d19d8373e1d94438e99162cb0963b2",
+        "GUID:a08c3ce9df123a04684e65e0fe10a571",
+        "GUID:11c5e3d10d67f974983047fd9a8745ce"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

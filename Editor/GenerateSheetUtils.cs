@@ -78,7 +78,7 @@ namespace fwp.localizator.editor
 		{
 			var sups = LocalizatorMinds.Languages.getSupportedLanguages();
 
-			Debug.Log("<b>generating exports</b>, for x" + sups.Length + " languages");
+			Debug.Log("<b>generating exports</b> for x" + sups.Length + " languages");
 
 			EditorUtility.DisplayProgressBar("converting loca", "loading...", 0f);
 

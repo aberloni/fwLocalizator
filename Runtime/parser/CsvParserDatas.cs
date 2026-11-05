@@ -1,7 +1,5 @@
 using UnityEngine;
-using System.Collections;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace fwp.localizator
 {
@@ -59,6 +57,12 @@ namespace fwp.localizator
 
 		public bool hasLocalization(IsoLanguages lang)
 		{
+			if (localized.Count <= 0)
+			{
+				Debug.LogWarning("hasLocalization#" + key + " ? asking for loca but empty localized[]");
+				return false;
+			}
+
 			if (localized.Count <= (int)lang) return false;
 			return !string.IsNullOrEmpty(localized[(int)lang]);
 		}

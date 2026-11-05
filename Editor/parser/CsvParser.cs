@@ -19,6 +19,8 @@ namespace fwp.localizator.editor
 	[System.Serializable]
 	public class CsvParser
 	{
+		static public bool Verbose => LocalizationMind.Verbose;
+
 		/// <summary>
 		/// parent tab
 		/// assigned during generation
@@ -85,22 +87,32 @@ namespace fwp.localizator.editor
 		{
 			if (lines.Count <= 0)
 			{
-				Debug.Assert(lines.Count > 0, "no lines in csv ?");
+				Debug.LogError("no lines in csv ?");
 				return -1;
 			}
 
 			// after CSV treatment on import, header is removed,
 			// language are on first line
 			string[] langs = Header.cells.ToArray(); // each lang of cur line
+			if (langs.Length <= 0)
+			{
+				Debug.LogError("no cells for lang line ?");
+				return -1;
+			}
 
 			string langStr = lang.ToString().ToLower();
+			// Debug.Log("solving : " + langStr);
 
 			for (int j = 0; j < langs.Length; j++)
 			{
 				string cellLang = langs[j].Trim().ToLower();
 
 				// cell content is too small for lang
-				if (cellLang.Length < 2) continue; // empty~
+				if (cellLang.Length < 2)
+				{
+					// Debug.LogWarning("cell value is too small for language ?");
+					continue; // empty~
+				}
 
 				// Debug.Log("#" + j + " ? cell:" + cellLang + " vs " + langStr);
 
@@ -122,6 +134,12 @@ namespace fwp.localizator.editor
 
 		public CsvParser(DataSheetTab tab, string path)
 		{
+			if (string.IsNullOrEmpty(path))
+			{
+				Debug.LogError("path is null:empty ? for tab:" + tab.DisplayName);
+				return;
+			}
+
 			generateFromPath(tab, path);
 		}
 
@@ -130,6 +148,8 @@ namespace fwp.localizator.editor
 
 		void generateFromPath(DataSheetTab tab, string path)
 		{
+			Debug.Assert(!string.IsNullOrEmpty(path), "path is empty/null ?");
+
 			string raw = File.ReadAllText(path);
 
 			this.tab = tab;
@@ -158,6 +178,7 @@ namespace fwp.localizator.editor
 				CsvLineRaw line = new CsvLineRaw(lineStr);
 				line.cells.AddRange(split);
 
+				// check if matching value
 				if (line.hasAnyLocalization((int)tab.tabParams.uidColumn))
 				{
 					lines.Add(line);
@@ -167,22 +188,49 @@ namespace fwp.localizator.editor
 
 			}
 
+			if (LocalizationMind.Verbose)
+			{
+				Debug.Log("lines x" + lines.Count);
+				foreach (var l in lines) Debug.Log("> " + l.raw);
+			}
+
 		}
 
 		public void generateLocalization()
 		{
-			Debug.Log("CSV <b>fill localizations</b>		lines x" + lines.Count);
+			Debug.Log("CSV <b>filling localizations</b> from extracted lines x" + lines.Count);
 
 			int _col = (int)tab.tabParams.uidColumn;
 
+			bool foundAny = false;
+
+			// from every possible languages
+			// search column index
 			Dictionary<string, int> langColumns = new();
 			var langs = System.Enum.GetValues(typeof(IsoLanguages));
 			for (int i = 0; i < langs.Length; i++)
 			{
 				IsoLanguages iso = (IsoLanguages)i;
 
+				int index = getLangColumnIndex(iso);
+
+				foundAny |= index >= 0;
+
 				// search lang col if current iso
-				langColumns.Add(iso.ToString(), getLangColumnIndex(iso));
+				langColumns.Add(iso.ToString(), index);
+			}
+
+			if (!foundAny)
+			{
+				Debug.LogError("could not extract any language column ?");
+				Debug.LogError("double check lang row index");
+				return;
+			}
+
+			if (langColumns.Count <= 0)
+			{
+				Debug.LogWarning("empty langs columns ?");
+				return;
 			}
 
 			// within same document
@@ -471,7 +519,11 @@ namespace fwp.localizator.editor
 			for (int i = 1; i < localizes.Count; i++)
 			{
 				var line = localizes[i];
-				if (line.hasLocalization(lang))
+				bool has = line.hasLocalization(lang);
+
+				if (LocalizationMind.Verbose) Debug.Log("dump.line has " + lang + " localization ? " + has);
+
+				if (has)
 				{
 					string val = line.localized[(int)lang];
 					val = sanitizeValue(val);
