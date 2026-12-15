@@ -34,7 +34,7 @@ namespace fwp.localizator.subtitles
 
 		string _path;
 
-		int lastLineIndex;
+		int lastLineIndex = -1; // -1 : none
 		string lastLineValue;
 
 		/// <summary>
@@ -101,10 +101,23 @@ namespace fwp.localizator.subtitles
 				if (verbose) log("solving sub(s) out of x" + rawLines.Length + " lines");
 
 				lines = new List<LocalizationSubtitleLine>();
+				lastLineIndex = -1;
 
 				List<string> tmp = new();
 
 				int cntEmptyLines = 0;
+
+				// has gathered enough content along the loop ? creating sub with it
+				// need 3x elements : number|timing|phrase
+				void flush()
+				{
+					if (tmp.Count > 2)
+					{
+						lines.Add(new LocalizationSubtitleLine(tmp));
+						if (verbose) Debug.Log("+entry | size x" + tmp.Count);
+					}
+					tmp.Clear();
+				}
 
 				//tmp will gather data until an empty line is reached
 				for (int i = 0; i < rawLines.Length; i++)
@@ -123,17 +136,12 @@ namespace fwp.localizator.subtitles
 					else // empty line
 					{
 						cntEmptyLines++;
-
-						// has gathered enough content along the loop ? creating sub with it
-						// need 3x elements : number|timing|phrase
-						if (tmp.Count > 2)
-						{
-							lines.Add(new LocalizationSubtitleLine(tmp));
-							if (verbose) Debug.Log("+entry | size x" + tmp.Count);
-						}
-						tmp.Clear();
+						flush();
 					}
 				}
+
+				// last sub might not be followed by an empty line
+				flush();
 
 				if (cntEmptyLines <= 0)
 				{
@@ -288,8 +296,17 @@ namespace fwp.localizator.subtitles
 
 			//Debug.Log(timecode + " --> " + timecode_end);
 
-			rawLine = rawLines[2]; // actual subtitle line (after timings)
-			buffLine = localizeLine(rawLine); // localized value
+			// actual subtitle line(s) (after timings), each one is localized
+			for (int i = 2; i < rawLines.Count; i++)
+			{
+				if (i > 2)
+				{
+					rawLine += "\n";
+					buffLine += "\n";
+				}
+				rawLine += rawLines[i];
+				buffLine += localizeLine(rawLines[i]);
+			}
 		}
 
 		public string stringify()
@@ -302,7 +319,7 @@ namespace fwp.localizator.subtitles
 		/// </summary>
 		virtual protected string localizeLine(string line)
 		{
-			return LocalizationQuery.GetContent(rawLine);
+			return LocalizationQuery.GetContent(line);
 		}
 
 		public bool isWithingLineTimecodeRange(double timecode, bool verbose = false)

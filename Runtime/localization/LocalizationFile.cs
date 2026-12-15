@@ -67,7 +67,7 @@ namespace fwp.localizator
 			public string keyRoot;
 
 			/// <summary>
-			/// =value
+			/// =value, as displayed in game
 			/// </summary>
 			public string value;
 
@@ -82,9 +82,10 @@ namespace fwp.localizator
 
 			public FileLine(string raw)
 			{
-				var kp = raw.Split(KEY_VALUE_SPLIT);
+				// value can also contain the split char
+				var kp = raw.Split(KEY_VALUE_SPLIT, 2);
 				key = kp[0];
-				value = kp[1];
+				value = kp.Length > 1 ? ParserStatics.DecodeValue(kp[1]) : string.Empty;
 
 				// key-num
 				int dashIndex = key.LastIndexOf("-");
@@ -188,15 +189,22 @@ namespace fwp.localizator
 				else
 					tmp.Add(line);
 			}
-			rawLines = tmp.ToArray();
 
+			// rawLines & lines must keep matching indexes
+			List<string> _raws = new();
 			List<FileLine> _lines = new();
-			foreach (var raw in rawLines)
+			foreach (var raw in tmp)
 			{
+				if (raw.IndexOf(KEY_VALUE_SPLIT) < 0)
+				{
+					Debug.LogWarning($"lang:{iso} ignored line (no '{KEY_VALUE_SPLIT}') : {raw}");
+					continue;
+				}
 
-
+				_raws.Add(raw);
 				_lines.Add(new FileLine(raw));
 			}
+			rawLines = _raws.ToArray();
 			lines = _lines.ToArray();
 			//Debug.Log("  " + path + " | " + lines.Length + " lines");
 		}
@@ -263,9 +271,7 @@ namespace fwp.localizator
 			}
 
 			//dans la trad on a des | pour faire des \n
-			output = output.Replace(ParserStatics.CELL_LINE_BREAK.ToString(), System.Environment.NewLine);
-
-			return output;
+			return ParserStatics.DecodeValue(output);
 		}
 
 #if UNITY_EDITOR
@@ -358,8 +364,8 @@ namespace fwp.localizator
 
 		static public string[] splitLineBreak(string fileContent)
 		{
-			//return fileContent.Split(new char[] { '\r', '\n' }, StringSplitOptions.None);
-			return fileContent.Split(new string[] { "\r\n", Environment.NewLine }, StringSplitOptions.None);
+			// file might have been generated on another OS
+			return fileContent.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
 		}
 
 	}

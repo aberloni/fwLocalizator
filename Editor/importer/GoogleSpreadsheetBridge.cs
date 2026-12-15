@@ -39,11 +39,19 @@ namespace fwp.localizator.editor
 
 			UnityWebRequestAsyncOperation async = uwr.SendWebRequest();
 			while (!async.isDone) ;
-			if (uwr.result == UnityWebRequest.Result.ProtocolError)
+			if (uwr.result != UnityWebRequest.Result.Success)
 			{
 				Debug.Log("<color=red>failed</color> : " + ssheetUrl);
 				Debug.LogError(uwr.url);
 				Debug.LogError(uwr.error);
+				return string.Empty;
+			}
+
+			// a sheet that is not shared answers with the google login page
+			string contentType = uwr.GetResponseHeader("Content-Type");
+			if (contentType != null && contentType.Contains("text/html"))
+			{
+				Debug.LogError("received a web page instead of a CSV, is the sheet shared ? " + ssheetUrl);
 				return string.Empty;
 			}
 

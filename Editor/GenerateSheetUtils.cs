@@ -17,29 +17,41 @@ namespace fwp.localizator.editor
 	{
 		static public string raw_file_locate(DataSheetTab tab)
 		{
-			// fetching all tabs txts
-			string[] tabsFiles = Directory.GetFiles(
-				LocalizationPaths.sysImports,
-				"*" + LocalizationPaths.langExtDot);
-
-			if (tabsFiles.Length <= 0)
-			{
-				Debug.LogWarning("no tabs txt @ " + LocalizationPaths.sysImports);
-				return null;
-			}
-
 			// [path]/tab_uid.txt
-			foreach (var t in tabsFiles)
-			{
-				if (t.Contains(tab.TxtFileName)) return t;
-			}
+			string path = Path.Combine(
+				LocalizationPaths.sysImports, tab.TxtFileName + LocalizationPaths.langExtDot);
 
+			if (File.Exists(path)) return path;
+
+			Debug.LogWarning("no tab txt @ " + path);
 			return null;
 		}
 
+		/// <summary>
+		/// parse tab and save result
+		/// on failure : keeps the parser file already there (if any)
+		/// </summary>
 		static public void csv_file_generate(DataSheetTab tab)
 		{
+			var csv = csv_parse(tab);
+
+			if (csv == null)
+			{
+				Debug.LogError("CSV parsing failed, nothing saved for tab : " + tab.DisplayName);
+				return;
+			}
+
+			csv.save();
+		}
+
+		/// <summary>
+		/// parse tab from local txt, without saving
+		/// null : no txt or nothing to extract from it
+		/// </summary>
+		static public CsvParser csv_parse(DataSheetTab tab)
+		{
 			string path = raw_file_locate(tab);
+			if (path == null) return null;
 
 			Debug.Log("CSV <b>parsing</b> (" + tab.tabUrlId + "|" + tab.parseType + ") : " + path);
 
@@ -55,8 +67,7 @@ namespace fwp.localizator.editor
 			// fill localizations
 			csv.generateLocalization();
 
-			// save
-			csv.save();
+			return csv.localizes.Count > 0 ? csv : null;
 		}
 
 		static public void csv_generate(LocaDataSheet sheet)
@@ -106,6 +117,12 @@ namespace fwp.localizator.editor
 		static public void trad_file_generate(IsoLanguages lang)
 		{
 			var parsers = CsvParser.loadParsers();
+
+			if (parsers == null || parsers.Length <= 0)
+			{
+				Debug.LogError("no parsers, lang file not generated : " + lang);
+				return;
+			}
 
 			StringBuilder output = new();
 

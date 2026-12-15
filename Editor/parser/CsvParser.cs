@@ -22,6 +22,18 @@ namespace fwp.localizator.editor
 		static public bool Verbose => LocalizationMind.Verbose;
 
 		/// <summary>
+		/// increment when the content of cells changes format
+		/// 1 : cells are unescaped (no surrounding quotes, real line breaks)
+		/// </summary>
+		const int FORMAT_VERSION = 1;
+
+		/// <summary>
+		/// 0 when loaded from a .parser file older than this field
+		/// </summary>
+		[System.Runtime.Serialization.OptionalField]
+		int version = FORMAT_VERSION;
+
+		/// <summary>
 		/// parent tab
 		/// assigned during generation
 		/// </summary>
@@ -154,38 +166,36 @@ namespace fwp.localizator.editor
 
 			this.tab = tab;
 
-			// some cleaning
-			raw = presetupRaw(raw);
+			List<CsvLineRaw> rows = readRows(raw);
 
-			// this will split lines endings & remove empty lines
-			string[] rawLines = raw.Split(new char[] { ParserStatics.SPREAD_LINE_BREAK }, System.StringSplitOptions.RemoveEmptyEntries);
+			int uidColumn = (int)tab.tabParams.uidColumn;
 
-			int originalCount = rawLines.Length;
+			// UID of a skipped line (no localization), given to the next line if it has none
+			string pendingUid = string.Empty;
 
 			// line just under header of langs
 			int firstContentLine = tab.tabParams.langLineIndex;
-			for (int i = firstContentLine; i < rawLines.Length; i++)
+			for (int i = firstContentLine; i < rows.Count; i++)
 			{
-				string lineStr = rawLines[i];
-
-				// don't keep empty lines (if any)
-				if (string.IsNullOrEmpty(lineStr)) continue;
-
-				string[] split = cellsSeparator(lineStr);
-
-				// it's spreadsheet cells
-				// need to add event the empty ones to keep index coherent
-				CsvLineRaw line = new CsvLineRaw(lineStr);
-				line.cells.AddRange(split);
+				CsvLineRaw line = rows[i];
 
 				// check if matching value
-				if (line.hasAnyLocalization((int)tab.tabParams.uidColumn))
+				if (line.hasAnyLocalization(uidColumn))
 				{
-					lines.Add(line);
-					//Debug.Log("+	" + lineStr);
-				}
-				//else Debug.LogWarning("skipped : " + lineStr);
+					if (tab.parseType == SheetParseType.autofill
+						&& pendingUid.Length > 0
+						&& string.IsNullOrWhiteSpace(line.cells[uidColumn]))
+					{
+						line.cells[uidColumn] = pendingUid;
+					}
 
+					pendingUid = string.Empty;
+					lines.Add(line);
+				}
+				else if (uidColumn < line.cells.Count && !string.IsNullOrWhiteSpace(line.cells[uidColumn]))
+				{
+					pendingUid = line.cells[uidColumn].Trim();
+				}
 			}
 
 			if (LocalizationMind.Verbose)
@@ -239,7 +249,10 @@ namespace fwp.localizator.editor
 			foreach (var line in lines)
 			{
 				Debug.Assert(line != null);
-				string key = line.cells[_col];
+				string key = line.cells[_col].Trim();
+
+				// header must always be localizes[0], it is skipped on export
+				if (line == Header && key.Length <= 0) key = "uid";
 
 				if (string.IsNullOrEmpty(key))
 				{
@@ -253,7 +266,7 @@ namespace fwp.localizator.editor
 					Debug.LogError("<color=red>already contains</color> : <b>" + key + "</b> tab:" + tab.tabName);
 				}
 
-				duplicates.Add(key);
+				if (line != Header) duplicates.Add(key);
 
 				CsvLineLang csvLang = new(key);
 				for (int i = 0; i < langs.Length; i++)
@@ -410,46 +423,90 @@ namespace fwp.localizator.editor
 		}
 
 		/// <summary>
-		/// crawl a string line
-		/// catch when value is between quotes ""
-		/// separate when catch ","
+		/// split raw CSV into rows of unescaped cells
+		/// - a cell can be wrapped in quotes, it can then contain , and line breaks
+		/// - "" within a wrapped cell is a literal "
+		/// - empty cells are kept to keep column index coherent
+		/// - empty lines are ignored
+		/// - line breaks within a cell are normalized to \n
 		/// </summary>
-		string[] cellsSeparator(string lineRaw)
+		static List<CsvLineRaw> readRows(string raw)
 		{
-			List<string> cells = new List<string>();
+			const char quote = ParserStatics.SPREAD_CELL_ESCAPE_VALUE;
 
-			StringBuilder sb = new StringBuilder();
+			List<CsvLineRaw> rows = new();
+			List<string> cells = new();
+			StringBuilder sb = new();
 
-			bool inValue = false;
+			bool inQuotes = false;
+			bool cellStart = true;
+			int rowStart = 0;
 
-			// parse the string
-			for (int i = 0; i < lineRaw.Length; i++)
+			// i == Length : flush last row
+			for (int i = 0; i <= raw.Length; i++)
 			{
-				char cur = lineRaw[i];
+				bool end = i >= raw.Length;
+				char cur = end ? '\n' : raw[i];
 
-				if (cur == ParserStatics.SPREAD_CELL_ESCAPE_VALUE) // "
+				if (inQuotes && !end)
 				{
-					inValue = !inValue;
+					if (cur == quote)
+					{
+						if (i + 1 < raw.Length && raw[i + 1] == quote)
+						{
+							sb.Append(quote);
+							i++;
+						}
+						else inQuotes = false;
+					}
+					else if (cur == '\r')
+					{
+						sb.Append('\n');
+						if (i + 1 < raw.Length && raw[i + 1] == '\n') i++;
+					}
+					else sb.Append(cur);
+
+					continue;
 				}
 
-				if (cur == ParserStatics.SPREAD_CELL_SEPARATOR && !inValue) // ,
+				if (cur == quote && cellStart)
+				{
+					inQuotes = true;
+					cellStart = false;
+				}
+				else if (cur == ParserStatics.SPREAD_CELL_SEPARATOR)
 				{
 					cells.Add(sb.ToString());
 					sb.Clear();
+					cellStart = true;
+				}
+				else if (cur == '\n' || cur == '\r')
+				{
+					// \r\n : second char gives an empty line, ignored
+					if (i > rowStart)
+					{
+						cells.Add(sb.ToString());
 
-					//Debug.Log("added value : " + sb);
+						CsvLineRaw row = new(raw.Substring(rowStart, i - rowStart));
+						row.cells.AddRange(cells);
+						rows.Add(row);
+					}
+
+					cells.Clear();
+					sb.Clear();
+					cellStart = true;
+					rowStart = i + 1;
 				}
 				else
 				{
-					// append current character to cell value
 					sb.Append(cur);
+					cellStart = false;
 				}
 			}
 
-			// append last active
-			cells.Add(sb.ToString());
+			if (inQuotes) Debug.LogWarning("CSV : a quoted cell is never closed");
 
-			return cells.ToArray();
+			return rows;
 		}
 
 		public string getCleanedCsvText()
@@ -462,38 +519,6 @@ namespace fwp.localizator.editor
 			}
 
 			return sb.ToString();
-		}
-
-		string presetupRaw(string raw)
-		{
-
-			//search & replace all LINE breaks
-			// a line break char OUTSIDE of ""
-
-			StringBuilder sb = new StringBuilder(raw);
-
-			bool inCellValue = false;
-			for (int i = 0; i < sb.Length; i++)
-			{
-				char cur = sb[i];
-
-				if (cur == '"') inCellValue = !inCellValue;
-
-				if (isCharLineBreak(cur.ToString()))
-				{
-					cur = inCellValue ? ParserStatics.CELL_LINE_BREAK : ParserStatics.SPREAD_LINE_BREAK;
-				}
-
-				sb[i] = cur;
-			}
-
-			//quand on tombe sur \r puis \n ça fait @@
-			sb.Replace("@@", "@");
-			sb.Replace("||", "|");
-
-			raw = sb.ToString();
-
-			return raw;
 		}
 
 		public string[] extractKeys()
@@ -521,8 +546,6 @@ namespace fwp.localizator.editor
 				var line = localizes[i];
 				bool has = line.hasLocalization(lang);
 
-				if (LocalizationMind.Verbose) Debug.Log("dump.line has " + lang + " localization ? " + has);
-
 				if (has)
 				{
 					string val = line.localized[(int)lang];
@@ -534,26 +557,20 @@ namespace fwp.localizator.editor
 			return output.ToString();
 		}
 
+		/// <summary>
+		/// trim spaces (but keep line breaks) and make it fit on a single line
+		/// </summary>
 		static string sanitizeValue(string val)
 		{
-			val = val.Trim();
+			int start = 0;
+			int end = val.Length;
+			while (start < end && isBlank(val[start])) start++;
+			while (end > start && isBlank(val[end - 1])) end--;
 
-			//remove "" around escaped values
-			val = val.Replace(ParserStatics.SPREAD_CELL_ESCAPE_VALUE.ToString(), string.Empty);
-
-			return val;
+			return ParserStatics.EncodeValue(val.Substring(start, end - start));
 		}
 
-
-
-		static bool isCharLineBreak(string cur)
-		{
-			if (cur == System.Environment.NewLine) return true;
-			if (cur == "\r\n") return true;
-			if (cur == "\r") return true;
-			if (cur == "\n") return true;
-			return false;
-		}
+		static bool isBlank(char c) => c != '\n' && char.IsWhiteSpace(c);
 
 		static CsvParser[] _parsers;
 
@@ -574,6 +591,20 @@ namespace fwp.localizator.editor
 			for (int i = 0; i < csvPaths.Length; i++)
 			{
 				var csv = CsvSerializer.load(csvPaths[i]);
+				if (csv == null)
+				{
+					Debug.LogError("unreadable parser, tab is ignored : " + csvPaths[i]);
+					continue;
+				}
+
+				// saved by an older version : parse again from local txt
+				if (csv.version != FORMAT_VERSION)
+				{
+					var updated = GenerateSheetUtils.csv_parse(csv.tab);
+					if (updated != null) csv = updated;
+					else Debug.LogWarning("outdated parser, tab must be imported again : " + csvPaths[i]);
+				}
+
 				output.Add(csv);
 			}
 

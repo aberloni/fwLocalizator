@@ -29,7 +29,7 @@ namespace fwp.localizator.editor
         /// relative to Assets/
         /// </summary>
         [Tooltip("to debug location")]
-        public string Cache => LocalizationPaths.pathImports + "/" + DisplayName;
+        public string Cache => LocalizationPaths.pathImports + TxtFileName;
 
 		// getter
 

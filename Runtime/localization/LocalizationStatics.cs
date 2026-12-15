@@ -39,10 +39,49 @@ namespace fwp.localizator
     public static class ParserStatics
     {
         //public const int HEADER_SKIP_LINE_COUNT = 3;
-        public const char SPREAD_LINE_BREAK = '@';
         public const char CELL_LINE_BREAK = '|';
+        public const char CELL_ESCAPE = '\\';
         public const char SPREAD_CELL_SEPARATOR = ',';
         public const char SPREAD_CELL_ESCAPE_VALUE = '"';
+
+        /// <summary>
+        /// cell content => single line value for lang files
+        /// line break becomes | ; literal | and \ are escaped with \
+        /// </summary>
+        static public string EncodeValue(string val)
+        {
+            var sb = new System.Text.StringBuilder(val.Length);
+            foreach (char c in val)
+            {
+                if (c == '\n') { sb.Append(CELL_LINE_BREAK); continue; }
+                if (c == CELL_LINE_BREAK || c == CELL_ESCAPE) sb.Append(CELL_ESCAPE);
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// reverse of EncodeValue
+        /// any other use of \ is left untouched
+        /// </summary>
+        static public string DecodeValue(string val)
+        {
+            var sb = new System.Text.StringBuilder(val.Length);
+            for (int i = 0; i < val.Length; i++)
+            {
+                char c = val[i];
+
+                if (c == CELL_ESCAPE && i + 1 < val.Length
+                    && (val[i + 1] == CELL_LINE_BREAK || val[i + 1] == CELL_ESCAPE))
+                {
+                    i++;
+                    sb.Append(val[i]);
+                }
+                else if (c == CELL_LINE_BREAK) sb.Append(System.Environment.NewLine);
+                else sb.Append(c);
+            }
+            return sb.ToString();
+        }
     }
 
     public static class LocalizationStatics

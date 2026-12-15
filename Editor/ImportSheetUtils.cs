@@ -94,6 +94,13 @@ namespace fwp.localizator.editor
 			string fileName = dt.TxtFileName;
 
 			string filePath = Path.Combine(_folder, fileName + LocalizationPaths.langExtDot);
+
+			if (string.IsNullOrEmpty(fileContent))
+			{
+				Debug.LogError("import failed, local file is left untouched : " + filePath);
+				return filePath;
+			}
+
 			File.WriteAllText(filePath, fileContent);
 
 			//FileStream stream = File.OpenRead(filePath);
