@@ -132,7 +132,7 @@ namespace fwp.localizator
 		/// <summary>
 		/// apply: bubble to reacts
 		/// </summary>
-		public void setLanguage(IsoLanguages iso, bool apply = false)
+		public void setLanguage(IsoLanguages iso, bool apply)
 		{
 			writeLanguage(iso);
 			if (apply) applyLanguage(iso); // apply
